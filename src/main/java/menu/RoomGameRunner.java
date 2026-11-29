@@ -29,6 +29,11 @@ public final class RoomGameRunner {
             return !cancelled && server.markHostReady(mode, timeLimitSeconds);
         }
 
+        // 방은 유지하면서 방장의 준비 상태만 해제한다.
+        public synchronized boolean cancelReady() {
+            return !cancelled && server.cancelHostReady();
+        }
+
         public synchronized void cancel() {
             cancelled = true;
             closeQuietly(selfClient);

@@ -11,6 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Objects;
 
 import game.GameMode;
 
@@ -19,6 +20,9 @@ public final class RoomClient implements AutoCloseable {
 
     public interface Listener {
         void onRoster(int mySlot, List<RoomMember> members);
+
+        // 서버가 전달한 채팅. 화면 변경은 Controller에서 EDT로 넘긴다.
+        default void onChat(int senderSlot, String senderName, String message) {}
 
         void onStart(GameMode mode, int timeLimitSeconds);
 
@@ -104,6 +108,44 @@ public final class RoomClient implements AutoCloseable {
     // 로컬 플레이어가 게임 시작 준비를 마쳤음을 서버에 알린다.
     public void sendReady() {
         send(() -> output.writeByte(RoomProtocol.C_READY));
+    }
+
+    // 서버에 준비 해제를 요청한다. 실제 준비 상태는 참가자 목록으로 전달받는다.
+    public void sendCancelReady() {
+        send(() -> output.writeByte(RoomProtocol.C_CANCEL_READY));
+    }
+
+    // 채팅 전송 실패는 호출한 화면에서 표시할 수 있도록 예외로 전달한다.
+    public void sendChat(String message) throws IOException {
+        Objects.requireNonNull(message, "message");
+
+        if (message.isBlank()) {
+            throw new IllegalArgumentException(
+                    "빈 채팅은 전송할 수 없습니다."
+            );
+        }
+
+        if (message.length() > RoomProtocol.MAX_CHAT_LENGTH) {
+            throw new IllegalArgumentException(
+                    "채팅은 최대 " + RoomProtocol.MAX_CHAT_LENGTH
+                            + "자까지 입력할 수 있습니다."
+            );
+        }
+
+        try {
+            synchronized (output) {
+                if (closed.get()) {
+                    throw new IOException("연결이 종료되었습니다.");
+                }
+
+                output.writeByte(RoomProtocol.C_CHAT);
+                output.writeUTF(message);
+                output.flush();
+            }
+        } catch (IOException exception) {
+            fail();
+            throw exception;
+        }
     }
 
     // 로컬 플레이어가 공격 상대 변경을 요청한다. 새 상대는 서버가 정해 S_TARGET으로 알린다.
@@ -202,6 +244,23 @@ public final class RoomClient implements AutoCloseable {
                 int slot = input.readInt();
                 listener.onStatus(slot, GameStatus.readFrom(input));
             }
+
+            case RoomProtocol.S_CHAT -> {
+                int senderSlot = input.readInt();
+                String senderName = input.readUTF();
+                String message = input.readUTF();
+
+                if (senderSlot < 0
+                        || senderSlot >= RoomProtocol.MAX_PARTICIPANTS
+                        || senderName.isBlank()
+                        || message.isBlank()
+                        || message.length() > RoomProtocol.MAX_CHAT_LENGTH) {
+                    throw new IOException("올바르지 않은 채팅 메시지입니다.");
+                }
+
+                listener.onChat(senderSlot, senderName, message);
+            }
+
             case RoomProtocol.S_ATTACK -> listener.onAttack(RoomProtocol.readRows(input));
             case RoomProtocol.S_PLAYER_OUT -> listener.onPlayerOut(input.readInt());
             case RoomProtocol.S_TARGET -> listener.onAttackTarget(input.readInt());

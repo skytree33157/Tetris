@@ -11,8 +11,10 @@ import blocks.core.BlockType;
 // 방 서버와 클라이언트가 공유하는 프로토콜 상수와 공격 줄 인코딩
 public final class RoomProtocol {
     public static final int DEFAULT_PORT = 57823;
-    public static final int MAGIC = 0x54524F4D;
+    // 채팅과 준비 해제를 지원하는 통신 버전
+    public static final int MAGIC = 0x54524F32;
     public static final int MAX_PARTICIPANTS = 20;
+    public static final int MAX_CHAT_LENGTH = 200;
     static final int KEEP_ALIVE_INTERVAL_MS = 2_000;
     static final int READ_TIMEOUT_MS = 10_000;
     static final int HANDSHAKE_TIMEOUT_MS = 5_000;
@@ -27,6 +29,8 @@ public final class RoomProtocol {
     static final int C_OUT = 7;
     static final int C_READY = 8;
     static final int C_CHANGE_TARGET = 9;
+    static final int C_CHAT = 18;
+    static final int C_CANCEL_READY = 19;
 
     // 서버 -> 클라이언트
     static final int S_ROSTER = 10;
@@ -37,6 +41,7 @@ public final class RoomProtocol {
     static final int S_ROOM_END = 15;
     static final int S_ERROR = 16;
     static final int S_TARGET = 17;
+    static final int S_CHAT = 20;
     static final int S_KEEP_ALIVE = 5;
     static final int S_CLOSE = 4;
 

@@ -5,6 +5,8 @@ import static menu.views.LobbyParts.card;
 import static menu.views.LobbyParts.fixHeight;
 import static menu.views.LobbyParts.label;
 
+import java.awt.GridBagConstraints;
+import java.awt.Insets;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -15,13 +17,6 @@ import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JTextField;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -41,7 +36,7 @@ public class P2PJoinView extends JPanel {
 
     private static final String CONNECT_TEXT = "접속";
     private static final String READY_TEXT = "준비";
-    private static final String WAITING_TEXT = "준비 완료 · 방장 대기 중";
+    private static final String CANCEL_READY_TEXT = "준비 해제";
 
     private final JTextField addressField = new JTextField();
     private final JPanel recentRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
@@ -120,8 +115,11 @@ public class P2PJoinView extends JPanel {
         backButton.addActionListener(e -> onBack.run());
         col.add(LobbyParts.buttonRow(connectButton, backButton));
         col.add(Box.createVerticalStrut(16));
-        col.add(label("Enter 접속/준비   Esc 뒤로", Theme.body(13, Font.PLAIN), Theme.TEXT_MUTED));
-
+        col.add(label(
+                "Ctrl+Enter 접속/준비·해제   Esc 뒤로",
+                Theme.body(13, Font.PLAIN),
+                Theme.TEXT_MUTED
+        ));
 
         for (Component c : col.getComponents()) {
             if (c instanceof JComponent jc) {
@@ -129,7 +127,10 @@ public class P2PJoinView extends JPanel {
             }
         }
         col.setPreferredSize(new Dimension(COLUMN_WIDTH, col.getPreferredSize().height + 40));
-        add(col);
+        GridBagConstraints columnConstraints = new GridBagConstraints();
+        columnConstraints.gridx = 0;
+        columnConstraints.gridy = 0;
+        add(col, columnConstraints);
     }
 
     public JTextField getAddressField() {
@@ -186,12 +187,16 @@ public class P2PJoinView extends JPanel {
         repaint();
     }
 
-    // 방에 접속한 뒤: 준비 전에는 "준비" 버튼을, 준비 후에는 방장 대기 상태를 보여준다
+    // 접속 후 준비 여부에 따라 준비·준비 해제 버튼을 표시한다.
     public void setJoined(boolean ready) {
         addressField.setEnabled(false);
         setRecentEnabled(false);
-        connectButton.setText(ready ? WAITING_TEXT : READY_TEXT);
-        connectButton.setEnabled(!ready);
+
+        connectButton.setText(
+                ready ? CANCEL_READY_TEXT : READY_TEXT
+        );
+        connectButton.setEnabled(true);
+
         repaint();
     }
 
@@ -208,5 +213,20 @@ public class P2PJoinView extends JPanel {
 
     public void setStatus(String text, boolean warning) {
         LobbyParts.setStatus(status, text, warning);
+    }
+
+    public void addChatPanel(LobbyChatPanel chatPanel) {
+        GridBagConstraints constraints = new GridBagConstraints();
+
+        // 접속 설정 오른쪽에 채팅 배치
+        constraints.gridx = 1;
+        constraints.gridy = 0;
+
+        constraints.insets = new Insets(0, 24, 0, 0);
+        constraints.fill = GridBagConstraints.VERTICAL;
+
+        add(chatPanel, constraints);
+        revalidate();
+        repaint();
     }
 }

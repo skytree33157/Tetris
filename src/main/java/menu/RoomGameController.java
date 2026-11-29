@@ -1,5 +1,7 @@
 package menu;
 
+import java.io.IOException;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -23,6 +25,9 @@ public final class RoomGameController implements RoomClient.Listener {
     // 대기실 화면 갱신용 콜백
     public interface LobbyListener {
         void onRoster(List<RoomMember> members, int mySlot);
+
+        // 대기실에 표시할 채팅. EDT에서 호출된다.
+        default void onChat(String message) {}
 
         void onGameStarting();
 
@@ -49,7 +54,7 @@ public final class RoomGameController implements RoomClient.Listener {
     private long roundStartedAt;
     private boolean roundActive;
     private boolean outReported;
-    private boolean finished;
+    private volatile boolean finished;
 
     public RoomGameController(LobbyListener lobby) {
         this.lobby = lobby;
@@ -58,6 +63,23 @@ public final class RoomGameController implements RoomClient.Listener {
     // 접속이 끝난 뒤 클라이언트를 연결한다. 연결 전에 도착한 콜백은 EDT 큐에서 처리된다.
     public void attach(RoomClient client) {
         this.client = client;
+
+        // 화면을 나간 뒤 접속이 완료됐다면 해당 연결도 정리한다.
+        if (finished) {
+            client.close();
+        }
+    }
+
+    // 대기실을 나갈 때 EDT에서 호출한다.
+    public void close() {
+        if (finished) {
+            return;
+        }
+
+        finished = true;
+        roundActive = false;
+        closeGameScreen();
+        closeClient();
     }
 
     // GameScreen이 주기적으로 호출한다. 로컬 상태를 서버에 보내고, 공격 행은 같은 락 안에서 꺼낸다.
@@ -122,9 +144,30 @@ public final class RoomGameController implements RoomClient.Listener {
         }
     }
 
+    // 참가자가 준비 해제를 요청한다.
+    public void sendCancelReady() {
+        RoomClient current = client;
+        if (current != null) {
+            current.sendCancelReady();
+        }
+    }
+
+    // 대기실과 게임 화면에서 공통으로 사용하는 채팅 전송
+    public void sendChat(String message) throws IOException {
+        RoomClient current = client;
+        if (current == null) {
+            throw new IOException("방에 연결되어 있지 않습니다.");
+        }
+
+        current.sendChat(message);
+    }
+
     @Override
     public void onRoster(int mySlot, List<RoomMember> members) {
         SwingUtilities.invokeLater(() -> {
+            if (finished) {
+                return;
+            }
             this.mySlot = mySlot;
             this.names = new ArrayList<>();
             for (RoomMember member : members) {
@@ -135,12 +178,30 @@ public final class RoomGameController implements RoomClient.Listener {
     }
 
     @Override
+    public void onChat(int senderSlot, String senderName, String message) {
+        SwingUtilities.invokeLater(() -> {
+            if (finished) {
+                return;
+            }
+
+            String displayMessage =
+                    (senderSlot + 1) + ". " + senderName + ": " + message;
+
+            if (screen != null) {
+                screen.receiveGameChat(displayMessage);
+            } else {
+                lobby.onChat(displayMessage);
+            }
+        });
+    }
+
+    @Override
     public void onStart(GameMode mode, int timeLimitSeconds) {
         SwingUtilities.invokeLater(() -> startRound(mode, timeLimitSeconds));
     }
 
     private void startRound(GameMode mode, int timeLimitSeconds) {
-        if (screen != null) {
+        if (finished || screen != null) {
             return;
         }
         alive = new boolean[names.size()];
@@ -220,6 +281,9 @@ public final class RoomGameController implements RoomClient.Listener {
     @Override
     public void onRoomEnd(List<Integer> rankingSlots) {
         SwingUtilities.invokeLater(() -> {
+            if (finished) {
+                return;
+            }
             finished = true;
             roundActive = false;
             BattleResult result = buildRoomResult(rankingSlots);
@@ -236,6 +300,9 @@ public final class RoomGameController implements RoomClient.Listener {
     @Override
     public void onError(String message) {
         SwingUtilities.invokeLater(() -> {
+            if (finished) {
+                return;
+            }
             if (screen == null) {
                 lobby.onFailure(message);
                 return;

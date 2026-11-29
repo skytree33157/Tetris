@@ -12,6 +12,7 @@ import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
+import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -19,18 +20,21 @@ import java.io.IOException;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
-import javax.swing.KeyStroke;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.KeyStroke;
 import javax.swing.ScrollPaneConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.Timer;
 
 import app.AppState;
@@ -42,22 +46,24 @@ import difficulty.Difficulty;
 import game.ActionController;
 import game.AttackPreviewPanel;
 import game.BlockPreviewPanel;
-import game.RemoteBoardPanel;
 import game.GameController;
 import game.GameLoop;
 import game.GameMode;
 import game.GamePanel;
 import game.GameStateManager;
+import game.RemoteBoardPanel;
 import menu.RoomGameController;
-import menu.views.PauseView;
 import menu.settings.AppSettings;
-import network.GameStatus;
 import menu.settings.KeyAction;
+import menu.views.GameChatPanel;
+import menu.views.PauseView;
+import network.GameStatus;
+import network.RoomProtocol;
 import score.ScoreManager;
+import sound.SoundManager;
 import storage.ScoreStorage;
 import ui.components.RoundedPanel;
 import ui.theme.Theme;
-import sound.SoundManager;
 
 
 // 게임 화면(보드 + 사이드 정보 패널)을 담는 창
@@ -92,6 +98,8 @@ public class GameScreen extends JFrame {
     private volatile boolean gameStartAllowed = false;  // 대전에서 서버 시작 신호(allowGameStart) 대기용
     private JLabel connectionStatusLabel;
     private JPanel rightPanel;
+    private GameChatPanel gameChatPanel;
+    private boolean chatOpenKeyHeld;
 
     // 대전: 상대 보드와 점수 (대전 화면에서만 생성)
     private RemoteBoardPanel remoteBoardPanel;
@@ -106,7 +114,7 @@ public class GameScreen extends JFrame {
     private JLabel timeCaptionLabel;
     private JLabel modeValueLabel;
 
-private JLabel scoreLabel;
+    private JLabel scoreLabel;
     private JLabel bestLabel;
     private JLabel levelLabel;
     private JLabel linesLabel;
@@ -132,6 +140,7 @@ private JLabel scoreLabel;
         this.roomController = roomController;
         this.timeLimitSeconds = timeLimitSeconds;
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        setResizable(false);
 
         Board board = new Board();
         difficulty = AppSettings.getInstance().getDifficulty();
@@ -180,7 +189,7 @@ private JLabel scoreLabel;
                     refreshInputBindings();
                     refreshKeyGuide();
                     gamePanel.refreshCellSize();
-                    pack();
+                    packGameWindow();
                     if (PauseView != null){
                         PauseView.requestFocusInWindow();
                     }
@@ -207,11 +216,12 @@ private JLabel scoreLabel;
         }
         updateHud();
 
-        pack();
+        packGameWindow();
         setLocationRelativeTo(null);
 
         setFocusable(true);
         gameController.installKeyBindings(getRootPane());
+        installGameChatBindings();
 
         addWindowListener(new WindowAdapter() {
           @Override
@@ -241,7 +251,6 @@ private JLabel scoreLabel;
     // 주기적으로 상태를 화면에 반영하고, 게임오버 시 결과 화면으로 전환
     private void onTick(){
         long now = System.currentTimeMillis();
-        // P2P는 상대 준비를 기다리는 동안 시간이 흐르지 않게, 게임 루프가 시작된 뒤부터 센다
         boolean running = gameThread.getState() != Thread.State.NEW;
         if (running && !gameLoop.isPaused() && !gameStateManager.isGameOver()) {
             elapsedMs += now - lastTickMs;
@@ -317,12 +326,23 @@ private JLabel scoreLabel;
 
     // ---------- 레이아웃 ----------
 
+    private void packGameWindow() {
+        // 설정에서 더 작은 화면 크기를 선택할 수도 있으므로 초기화한다.
+        setMinimumSize(new Dimension(0, 0));
+
+        pack();
+
+        // 보드와 패널이 모두 들어가는 크기를 최소 크기로 지정한다.
+        setMinimumSize(getSize());
+    }
+
     private JPanel createBoardHolder() {
         JPanel frame = new JPanel(new BorderLayout());
         frame.setBackground(Theme.BOARD_BG);
         frame.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(Theme.OUTLINE, 2),
-                BorderFactory.createEmptyBorder(4, 4, 4, 4)));
+                BorderFactory.createEmptyBorder(4, 4, 4, 4)
+        ));
         frame.add(gamePanel);
 
         JPanel holder = new JPanel(new GridBagLayout());
@@ -583,6 +603,12 @@ private JLabel scoreLabel;
 
     public void stopGame() {
         closed = true;
+        chatOpenKeyHeld = false;
+
+        if (gameChatPanel != null) {
+            gameChatPanel.setChatEnabled(false);
+        }
+
         renderTimer.stop();
         gameController.shutdown();
         actionController.shutdown();
@@ -614,7 +640,7 @@ private JLabel scoreLabel;
         // 창 크기를 다시 맞추지 않으면 고정 크기 창에서 보드 영역이 잘리므로 pack()으로 크기를 갱신한다.
         if (connectionStatusLabel.getParent() == null) {
             getContentPane().add(connectionStatusLabel, BorderLayout.NORTH);
-            pack();
+            packGameWindow();
         }
     }
 
@@ -630,18 +656,40 @@ private JLabel scoreLabel;
         opponentLinesLabel.setText(String.valueOf(status.getLines()));
     }
 
-    // Tab은 포커스 이동 키이므로 기본 동작을 끄고, 방 모드에서만 공격 상대 변경 키로 쓴다.
+    // 방 모드에서 Tab으로 공격 대상을 변경한다.
     private void installTargetChangeKey() {
         setFocusTraversalKeysEnabled(false);
+
         JComponent root = getRootPane();
+
         root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0), "changeAttackTarget");
-        root.getActionMap().put("changeAttackTarget", new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                roomController.requestTargetChange();
-            }
-        });
+                .put(
+                        KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0),
+                        "changeAttackTarget"
+                );
+
+        root.getActionMap().put(
+                "changeAttackTarget",
+                new AbstractAction() {
+                    @Override
+                    public boolean isEnabled() {
+                        return super.isEnabled()
+                                && !closed
+                                && roomController != null
+                                && roomController.isRoundActive()
+                                && !gameStateManager.isGameOver()
+                                && (gameChatPanel == null
+                                    || !gameChatPanel.isInputOpen());
+                    }
+
+                    @Override
+                    public void actionPerformed(ActionEvent event) {
+                        if (isEnabled()) {
+                            roomController.requestTargetChange();
+                        }
+                    }
+                }
+        );
     }
 
     // 오른쪽 패널 옆에 '상대' 열 추가: 상대 보드(작게) + 점수·레벨·줄 수
@@ -682,6 +730,28 @@ private JLabel scoreLabel;
         scoreCard.add(Box.createVerticalStrut(6));
         scoreCard.add(row(text("줄", Theme.body(13, Font.PLAIN), Theme.TEXT_MUTED), opponentLinesLabel));
         addBlock(col, scoreCard);
+
+        AppSettings settings = AppSettings.getInstance();
+
+        int chatKey = chooseChatOpenKey(
+                settings.getKey(KeyAction.MOVE_LEFT),
+                settings.getKey(KeyAction.MOVE_RIGHT),
+                settings.getKey(KeyAction.ROTATE),
+                settings.getKey(KeyAction.MOVE_DOWN),
+                settings.getKey(KeyAction.HARD_DROP),
+                settings.getKey(KeyAction.HOLD)
+        );
+
+        gameChatPanel = new GameChatPanel(
+                RoomProtocol.MAX_CHAT_LENGTH,
+                chatKey,
+                this::sendGameChat,
+                this::finishChatInput
+        );
+
+        installGameChatInput();
+        addBlock(col, gameChatPanel);
+
         col.add(Box.createVerticalGlue());
 
         // 기존 오른쪽 패널과 상대 열을 나란히 둔다
@@ -694,6 +764,226 @@ private JLabel scoreLabel;
         east.add(col);
         getContentPane().add(east, BorderLayout.EAST);
         getContentPane().revalidate();
+    }
+
+    // Enter가 조작 키라면 사용하지 않는 F키를 선택한다.
+    static int chooseChatOpenKey(int... gameplayKeys) {
+        int[] candidates = {
+            KeyEvent.VK_ENTER,
+            KeyEvent.VK_F2,
+            KeyEvent.VK_F3,
+            KeyEvent.VK_F4,
+            KeyEvent.VK_F6,
+            KeyEvent.VK_F7,
+            KeyEvent.VK_F8,
+            KeyEvent.VK_F9
+        };
+
+        for (int candidate : candidates) {
+            boolean used = false;
+
+            for (int key : gameplayKeys) {
+                if (key == candidate) {
+                    used = true;
+                    break;
+                }
+            }
+
+            if (!used) {
+                return candidate;
+            }
+        }
+
+        throw new IllegalStateException("채팅 열기 키를 지정할 수 없습니다.");
+    }
+
+    private void installGameChatInput() {
+        GameChatPanel panel = gameChatPanel;
+        int chatKey = panel.getOpenKeyCode();
+        panel.getInputField().setFocusTraversalKeysEnabled(false);
+
+        panel.getInputField().addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent event) {
+                if (!panel.isInputOpen()) {
+                    return;
+                }
+
+                if (event.getKeyCode() == chatKey) {
+                    chatOpenKeyHeld = true;
+                }
+
+                // 입력은 차단된 상태지만, 누른 키의 상태는 기록한다.
+                gameController.keyPressed(event);
+            }
+
+            @Override
+            public void keyReleased(KeyEvent event) {
+                gameController.keyReleased(event);
+
+                if (event.getKeyCode() == chatKey) {
+                    chatOpenKeyHeld = false;
+                    panel.openingKeyReleased();
+                }
+            }
+        });
+
+        addWindowFocusListener(new WindowAdapter() {
+            @Override
+            public void windowLostFocus(WindowEvent event) {
+                chatOpenKeyHeld = false;
+                panel.openingKeyReleased();
+            }
+        });
+
+        installGameChatBindings();
+    }
+
+    // Room에서는 로컬 탈락 후에도 전체 경기가 계속될 수 있다.
+    private boolean canUseGameChat() {
+        return !closed
+                && roomController != null
+                && gameStartAllowed;
+    }
+
+    private void installGameChatBindings() {
+        if (gameChatPanel == null) {
+            return;
+        }
+
+        GameChatPanel panel = gameChatPanel;
+        int chatKey = panel.getOpenKeyCode();
+
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(
+                        KeyStroke.getKeyStroke(chatKey, 0, false),
+                        "game.chat.open"
+                );
+
+        getRootPane().getActionMap().put(
+                "game.chat.open",
+                new AbstractAction() {
+                    @Override
+                    public boolean isEnabled() {
+                        return super.isEnabled() && canUseGameChat();
+                    }
+
+                    @Override
+                    public void actionPerformed(ActionEvent event) {
+                        if (chatOpenKeyHeld) {
+                            return;
+                        }
+
+                        chatOpenKeyHeld = true;
+                        openGameChat();
+                    }
+                }
+        );
+
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(
+                        KeyStroke.getKeyStroke(chatKey, 0, true),
+                        "game.chat.release"
+                );
+
+        getRootPane().getActionMap().put(
+                "game.chat.release",
+                new AbstractAction() {
+                    @Override
+                    public void actionPerformed(ActionEvent event) {
+                        chatOpenKeyHeld = false;
+                        panel.openingKeyReleased();
+                    }
+                }
+        );
+    }
+
+    private void openGameChat() {
+        if (!canUseGameChat() || gameChatPanel == null) {
+            return;
+        }
+
+        GameChatPanel panel = gameChatPanel;
+
+        if (!panel.isInputOpen() && !panel.openInput()) {
+            return;
+        }
+
+        gameController.setInputEnabled(false);
+
+        // 입력칸의 배치가 반영된 뒤 포커스를 옮긴다.
+        SwingUtilities.invokeLater(() -> {
+            if (!closed
+                    && gameChatPanel == panel
+                    && panel.isInputOpen()) {
+                panel.getInputField().requestFocusInWindow();
+            }
+        });
+    }
+
+    private void finishChatInput() {
+        if (closed) {
+            return;
+        }
+
+        // 게임 오버 등의 조작 가능 여부는 기존 GameController가 판단한다.
+        gameController.setInputEnabled(true);
+        requestFocusInWindow();
+    }
+
+    private void sendGameChat(String message) {
+        GameChatPanel panel = gameChatPanel;
+        RoomGameController target = roomController;
+
+        if (panel == null || closed) {
+            return;
+        }
+
+        if (!canUseGameChat()) {
+            panel.sendFailed("게임이 시작된 뒤 사용할 수 있어요.");
+            return;
+        }
+
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws IOException {
+                target.sendChat(message);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                if (closed
+                        || roomController != target
+                        || gameChatPanel != panel) {
+                    return;
+                }
+
+                try {
+                    get();
+                    panel.sendSucceeded(message);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    panel.sendFailed(
+                            "전송 결과를 확인하지 못했어요."
+                    );
+                } catch (ExecutionException exception) {
+                    Throwable cause = exception.getCause();
+                    panel.sendFailed(
+                            cause == null ? null : cause.getMessage()
+                    );
+                }
+            }
+        }.execute();
+    }
+
+    // RoomGameController에서 EDT로 호출한다.
+    public void receiveGameChat(String message) {
+        if (closed || gameChatPanel == null) {
+            return;
+        }
+
+        gameChatPanel.appendRemoteMessage(message);
     }
 
     // NEXT 카드 바로 아래에 공격 대기 카드를 넣는다
@@ -768,14 +1058,24 @@ private JLabel scoreLabel;
 
     // 방 게임 시작 시 게임 루프 시작 허용
     public void allowGameStart() {
-        if (!gameStartAllowed && gameThread.getState() == Thread.State.NEW) {
+        if (closed) {
+            return;
+        }
+
+        if (!gameStartAllowed
+                && gameThread.getState() == Thread.State.NEW) {
             gameStartAllowed = true;
             startGameLoop();
+        }
+
+        if (gameChatPanel != null && canUseGameChat()) {
+            gameChatPanel.setChatEnabled(true);
         }
     }
 
     private void refreshInputBindings() {
         gameController.installKeyBindings(getRootPane());
+        installGameChatBindings();
         requestFocusInWindow();
     }
 

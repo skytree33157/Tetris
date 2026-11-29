@@ -120,6 +120,11 @@ public final class RoomServer implements AutoCloseable {
         return members.size();
     }
 
+    // 서버가 실제로 사용 중인 포트 번호
+    public int getPort() {
+        return serverSocket.getLocalPort();
+    }
+
     @Override
     public synchronized void close() {
         if (closed) {
@@ -185,9 +190,11 @@ public final class RoomServer implements AutoCloseable {
     private void handleMessage(Member member, int type, DataInputStream input) throws IOException {
         switch (type) {
             case RoomProtocol.C_STATUS -> onStatus(member, GameStatus.readFrom(input));
+            case RoomProtocol.C_CHAT -> onChat(member, input.readUTF());
             case RoomProtocol.C_ATTACK -> onAttack(member, RoomProtocol.readRows(input));
             case RoomProtocol.C_OUT -> onOut(member);
             case RoomProtocol.C_READY -> onReady(member);
+            case RoomProtocol.C_CANCEL_READY -> onCancelReady(member);
             case RoomProtocol.C_CHANGE_TARGET -> onChangeTarget(member);
             case RoomProtocol.C_KEEP_ALIVE -> {
             }
@@ -213,6 +220,33 @@ public final class RoomServer implements AutoCloseable {
         members.add(member);
         broadcastRoster();
         return member;
+    }
+
+    // 대기실과 게임 중에 받은 채팅을 다른 참가자들에게 전달한다.
+    private synchronized void onChat(Member sender, String message) throws IOException {
+        if (message.isBlank()
+                || message.length() > RoomProtocol.MAX_CHAT_LENGTH) {
+            throw new IOException("올바르지 않은 채팅 메시지입니다.");
+        }
+
+        if (closed || ended || !sender.connected) {
+            return;
+        }
+
+        // 전송 도중 참가자가 나가더라도 같은 메시지의 발신 정보는 유지한다.
+        int senderSlot = sender.slot;
+        String senderName = sender.name;
+
+        for (Member other : snapshot()) {
+            if (other != sender) {
+                sendTo(other, output -> {
+                    output.writeByte(RoomProtocol.S_CHAT);
+                    output.writeInt(senderSlot);
+                    output.writeUTF(senderName);
+                    output.writeUTF(message);
+                });
+            }
+        }
     }
 
     private synchronized void onStatus(Member member, GameStatus status) {
@@ -278,7 +312,7 @@ public final class RoomServer implements AutoCloseable {
         }
     }
 
-    // 클라이언트의 준비 완료. 한 번 준비하면 취소되지 않는다.
+    // 클라이언트의 준비 완료 처리
     private synchronized void onReady(Member member) {
         if (playing || ended || member.ready) {
             return;
@@ -286,6 +320,23 @@ public final class RoomServer implements AutoCloseable {
         member.ready = true;
         broadcastRoster();
         tryStart();
+    }
+
+    // 게임 시작이 확정되기 전까지 준비를 해제할 수 있다.
+    private synchronized void onCancelReady(Member member) {
+        if (closed || playing || ended
+                || !member.connected || !member.ready) {
+            return;
+        }
+
+        // 방장이 준비를 해제하면 선택한 시작 조건도 해제한다.
+        if (member == findHost()) {
+            hostMode = null;
+            hostTimeLimitSeconds = 0;
+        }
+
+        member.ready = false;
+        broadcastRoster();
     }
 
     // 호스트의 게임 시작 요청. 호스트 자신은 준비된 것으로 간주하며, 모드는 이 시점에 확정된다.
@@ -302,6 +353,21 @@ public final class RoomServer implements AutoCloseable {
         host.ready = true;
         broadcastRoster();
         tryStart();
+        return true;
+    }
+
+    // 방장 화면에서 준비 해제를 요청할 때 사용한다.
+    public synchronized boolean cancelHostReady() {
+        if (closed || playing || ended) {
+            return false;
+        }
+
+        Member host = findHost();
+        if (host == null || !host.ready) {
+            return false;
+        }
+
+        onCancelReady(host);
         return true;
     }
 
