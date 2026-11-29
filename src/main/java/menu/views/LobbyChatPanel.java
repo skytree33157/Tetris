@@ -6,6 +6,8 @@ import java.awt.Font;
 import java.awt.Insets;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
@@ -23,6 +25,10 @@ import ui.theme.Theme;
 public class LobbyChatPanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
+
+    private static final int MAX_MESSAGES = 100;
+
+    private final Deque<String> messages = new ArrayDeque<>();
 
     private final JTextArea conversation = new JTextArea();
     private final JTextField input = new JTextField();
@@ -170,13 +176,20 @@ public class LobbyChatPanel extends JPanel {
     }
 
     private void appendMessage(String sender, String message) {
-        conversation.append("[" + sender + "] " + message + "\n");
+        messages.addLast("[" + sender + "] " + message);
+
+        while (messages.size() > MAX_MESSAGES) {
+            messages.removeFirst();
+        }
+
+        conversation.setText(String.join("\n", messages) + "\n");
         conversation.setCaretPosition(
                 conversation.getDocument().getLength()
         );
     }
 
     public void resetChat() {
+        messages.clear();
         conversation.setText("");
         input.setText("");
         sending = false;

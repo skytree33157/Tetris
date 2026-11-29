@@ -25,20 +25,22 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 
+import network.RoomMember;
 import ui.components.RoundedPanel;
 import ui.components.ThemedButton;
 import ui.components.ThemedButton.Kind;
 import ui.theme.Theme;
 
-// 온라인 참여하기 화면 레이아웃. 동작은 P2PJoinScreen이 담당
+// 온라인 참여하기 화면 레이아웃. 동작은 RoomJoinScreen이 담당
 public class P2PJoinView extends JPanel {
 
     private static final String CONNECT_TEXT = "접속";
-    private static final String START_TEXT = "게임 시작";
+    private static final String READY_TEXT = "준비";
     private static final String CANCEL_READY_TEXT = "준비 해제";
 
     private final JTextField addressField = new JTextField();
     private final JPanel recentRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    private final JPanel rosterList = new JPanel();
     private final List<ThemedButton> recentButtons = new ArrayList<>();
     private final JLabel status = label(" ", Theme.body(14, Font.PLAIN), Theme.TEXT_SOFT);
     private final ThemedButton connectButton = new ThemedButton("접속", Kind.PRIMARY);
@@ -100,13 +102,24 @@ public class P2PJoinView extends JPanel {
         col.add(recentCard);
         col.add(Box.createVerticalStrut(16));
 
+        RoundedPanel rosterCard = card();
+        rosterCard.add(label("참가자", Theme.body(15, Font.BOLD), Theme.TEXT));
+        rosterCard.add(Box.createVerticalStrut(8));
+        rosterCard.add(LobbyParts.rosterScroll(rosterList));
+        col.add(fixHeight(rosterCard));
+        col.add(Box.createVerticalStrut(16));
+
         col.add(status);
         col.add(Box.createVerticalStrut(12));
         connectButton.addActionListener(e -> onConnect.run());
         backButton.addActionListener(e -> onBack.run());
         col.add(LobbyParts.buttonRow(connectButton, backButton));
         col.add(Box.createVerticalStrut(16));
-        col.add(label("Ctrl+Enter 접속/준비·해제   Esc 뒤로", Theme.body(13, Font.PLAIN), Theme.TEXT_MUTED));
+        col.add(label(
+                "Ctrl+Enter 접속/준비·해제   Esc 뒤로",
+                Theme.body(13, Font.PLAIN),
+                Theme.TEXT_MUTED
+        ));
 
         for (Component c : col.getComponents()) {
             if (c instanceof JComponent jc) {
@@ -174,15 +187,22 @@ public class P2PJoinView extends JPanel {
         repaint();
     }
 
-    // 접속 후: 준비 전에는 게임 시작, 준비 후에는 준비 해제 버튼 표시
-    public void setLobby(boolean ready) {
+    // 접속 후 준비 여부에 따라 준비·준비 해제 버튼을 표시한다.
+    public void setJoined(boolean ready) {
         addressField.setEnabled(false);
         setRecentEnabled(false);
 
-        connectButton.setText(ready ? CANCEL_READY_TEXT : START_TEXT);
+        connectButton.setText(
+                ready ? CANCEL_READY_TEXT : READY_TEXT
+        );
         connectButton.setEnabled(true);
 
         repaint();
+    }
+
+    // 참가자 목록을 갱신한다. mySlot 위치에는 "(나)"를 붙인다.
+    public void setRoster(List<RoomMember> members, int mySlot) {
+        LobbyParts.fillRoster(rosterList, members, mySlot);
     }
 
     private void setRecentEnabled(boolean enabled) {

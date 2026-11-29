@@ -22,7 +22,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import network.P2PGameSession;
+import network.RoomProtocol;
 
 class GameChatPanelTest {
 
@@ -35,7 +35,7 @@ class GameChatPanelTest {
     void setUp() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             panel = new GameChatPanel(
-                    P2PGameSession.MAX_CHAT_LENGTH,
+                    RoomProtocol.MAX_CHAT_LENGTH,
                     KeyEvent.VK_ENTER,
                     message -> {
                         sentMessages.add(message);
@@ -153,7 +153,7 @@ class GameChatPanelTest {
             openInputAfterKeyRelease();
 
             String boundary =
-                    "가".repeat(P2PGameSession.MAX_CHAT_LENGTH);
+                    "가".repeat(RoomProtocol.MAX_CHAT_LENGTH);
 
             // 제한 길이보다 한 글자 많으면 입력칸을 유지한다.
             panel.getInputField().setText(boundary + "나");
