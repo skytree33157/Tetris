@@ -167,9 +167,7 @@ class ActionControllerHoldTest {
         }
 
         if (item instanceof SlowItem) {
-            for (int i = 0; i < 9; i++) {
-                manager.updateLevelUp(0);
-            }
+            manager.updateLevelUp(8);
             assertTrue(manager.getDropSpeed() < 1000);
         }
 

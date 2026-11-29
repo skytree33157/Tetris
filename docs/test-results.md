@@ -74,19 +74,22 @@ JUnit 테스트 메서드는 140개이며, 파라미터별 실행을 포함한 �
 [build.gradle](../build.gradle)의 HTML·XML 보고서는 `Main.class`, `ui` 패키지, 화면 배치만 담당하는 `menu/views` 패키지를 제외합니다. 창 클래스(`menu/screens`)는 측정 대상이며, 창 없이 검사할 수 있는 계산은 [GameHud](../src/main/java/menu/screens/GameHud.java) 등으로 분리해 테스트합니다. 위 수치는 2026-11-07 로컬에서 JDK 24와 JaCoCo 0.8.13으로 측정했고, 같은 실행에서 `jacocoTestCoverageVerification`(최소 50%)도 통과했습니다. 
 ## 하강 속도와 레벨
 
-초기 1초, 블록·줄 기준 상승, 난이도별 하강 간격 감소량, Slow 상한, 최소 간격을 검사합니다.
+초기 1초, 블록·줄 기준 상승, 난이도별 속도표, Slow 지속·상한, 최대 레벨·최소 간격을 검사합니다.
 
 [테스트 코드](../src/test/java/game/GameStateManagerTest.java) · [속도 설명](../README.md#레벨과-하강-속도) · [PR #49](https://github.com/skytree33157/Tetris/pull/49)
 
 | 확인할 내용 | 테스트 메서드 |
 |---|---|
 | 초기 레벨·하강 간격 | [GameStateManagerTest.startsWithDefaultState()](../src/test/java/game/GameStateManagerTest.java#L20) |
-| 고정 블록 수에 따른 레벨 상승 | [GameStateManagerTest.levelsUpBlocks()](../src/test/java/game/GameStateManagerTest.java#L32) |
-| 삭제 줄 수에 따른 레벨 상승·누적 줄 수 | [GameStateManagerTest.levelsUpClearedLinesAndKeepsTotal()](../src/test/java/game/GameStateManagerTest.java#L48) |
-| 난이도별 하강 간격 감소량 | [GameStateManagerTest.lineBasedSpeedIncreaseUsesTheSelectedDifficulty()](../src/test/java/game/GameStateManagerTest.java#L62) |
-| Slow 적용과 초기 하강 간격 상한 | [GameStateManagerTest.slowItemRestoresDropSpeedButNeverAboveTheInitialSpeed()](../src/test/java/game/GameStateManagerTest.java#L78) |
-| 최소 하강 간격 제한 | [GameStateManagerTest.dropSpeedDoesNotGoBelowMinimum()](../src/test/java/game/GameStateManagerTest.java#L91) |
-| 게임 오버 상태 설정 | [GameStateManagerTest.canSetGameOver()](../src/test/java/game/GameStateManagerTest.java#L104) |
+| 블록 25개 고정 시 레벨 상승 | [GameStateManagerTest.levelsUpAfterTwentyFiveBlocks()](../src/test/java/game/GameStateManagerTest.java#L32) |
+| 8줄 삭제 시 레벨 상승·진행도 초기화·누적 줄 수 | [GameStateManagerTest.levelsUpAfterEightLinesAndResetsBothCounters()](../src/test/java/game/GameStateManagerTest.java#L46) |
+| HUD용 레벨업 기준값 | [GameStateManagerTest.levelSettingsExposeThresholds()](../src/test/java/game/GameStateManagerTest.java#L60) |
+| 난이도별 레벨 속도표 | [GameStateManagerTest.dropSpeedTableDependsOnDifficulty()](../src/test/java/game/GameStateManagerTest.java#L68) |
+| 같은 레벨에서 난이도별 속도 순서 | [GameStateManagerTest.harderDifficultyIsFasterAtSameLevel()](../src/test/java/game/GameStateManagerTest.java#L80) |
+| Slow 감속과 10블록 뒤 복구 | [GameStateManagerTest.slowItemLowersSpeedForTenBlocks()](../src/test/java/game/GameStateManagerTest.java#L95) |
+| Slow의 초기 하강 간격 상한 | [GameStateManagerTest.slowItemNeverGoesBelowInitialSpeed()](../src/test/java/game/GameStateManagerTest.java#L114) |
+| 최대 레벨·최소 하강 간격 제한 | [GameStateManagerTest.levelAndDropSpeedAreCapped()](../src/test/java/game/GameStateManagerTest.java#L125) |
+| 게임 오버 상태 설정 | [GameStateManagerTest.canSetGameOver()](../src/test/java/game/GameStateManagerTest.java#L136) |
 
 ## 아이템과 NEXT
 
