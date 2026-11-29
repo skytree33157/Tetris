@@ -275,19 +275,22 @@ class BattleAttackTest {
     }
 
     @Test
-    void queueKeepsFirstTenRowsAndCopiesBothInputAndPreview() {
+    void queueDropsBottomRowsToMakeRoomAndCopiesBothInputAndPreview() {
         BattleController battle=battle();
         ActionController action=player(battle,BattleController.Player.ONE,new Board(),new OBlock(),0);
         battle.start();
         List<int[]> first=new ArrayList<>();
         for(int i=0;i<8;i++) first.add(attackRow(i));
         assertEquals(8,battle.receiveAttack(BattleController.Player.ONE,first));
-        assertEquals(2,battle.receiveAttack(BattleController.Player.ONE,
+        // 8 + 4 - 10 = 2: 아래쪽 기존 행 0,1을 지우고 새 행 4개를 모두 받는다.
+        assertEquals(4,battle.receiveAttack(BattleController.Player.ONE,
                 List.of(attackRow(8),attackRow(9),attackRow(0),attackRow(1))));
-        assertEquals(0,battle.receiveAttack(BattleController.Player.ONE,List.of(attackRow(0))));
+        // 10 + 1 - 10 = 1: 아래쪽 기존 행 2를 지우고 새 행 1개를 받는다.
+        assertEquals(1,battle.receiveAttack(BattleController.Player.ONE,List.of(attackRow(0))));
         first.get(0)[1]=0;
         List<int[]> preview=action.getPendingAttackRows();
-        for(int i=0;i<10;i++) assertArrayEquals(attackRow(i),preview.get(i));
+        int[] expectedHoles={3,4,5,6,7,8,9,0,1,0};
+        for(int i=0;i<10;i++) assertArrayEquals(attackRow(expectedHoles[i]),preview.get(i));
         preview.get(0)[1]=0;
         assertEquals(11,action.getPendingAttackRows().get(0)[1]);
         assertEquals(10,action.getPendingAttackCount());
