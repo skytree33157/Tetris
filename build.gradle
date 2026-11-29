@@ -76,7 +76,7 @@ jacocoTestCoverageVerification {
             limit {
                 counter = 'LINE'
                 value = 'COVEREDRATIO'
-                minimum = 0.50 // 커버리지 50% 미만 시 빌드 실패 (기말평가에선 0.7로 변겨할 것)
+                minimum = 0.70 // 커버리지 70% 미만 시 빌드 실패
             }
         }
     }

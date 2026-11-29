@@ -4,6 +4,7 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.function.Consumer;
 
 import javax.swing.JFrame;
 
@@ -27,6 +28,8 @@ public class BattleResultScreen extends JFrame {
     // 네트워크 대전 전용: 대기실로 돌아가기 / 대전을 떠나기 (로컬 대전이면 null)
     private final Runnable onLobby;
     private final Runnable onLeave;
+    // 다음 화면을 띄우는 방법 (테스트에서는 실제로 띄우지 않도록 대체)
+    private final Consumer<JFrame> opener;
     private int selectedIndex = BATTLE_MENU_INDEX;
 
     public BattleResultScreen(BattleResult result) {
@@ -34,11 +37,17 @@ public class BattleResultScreen extends JFrame {
     }
 
     public BattleResultScreen(BattleResult result, Runnable onLobby, Runnable onLeave) {
+        this(result, onLobby, onLeave, frame -> frame.setVisible(true));
+    }
+
+    BattleResultScreen(BattleResult result, Runnable onLobby, Runnable onLeave,
+            Consumer<JFrame> opener) {
         super("TFSE - 대전 결과");
         ui.AppIcon.apply(this);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         this.onLobby = onLobby;
         this.onLeave = onLeave;
+        this.opener = opener;
         this.menuItems = onLobby == null ? MENU_ITEMS : P2P_MENU_ITEMS;
 
         view = new BattleResultView(result, menuItems, index -> {
@@ -124,6 +133,6 @@ public class BattleResultScreen extends JFrame {
 
     private void open(JFrame next) {
         dispose();
-        next.setVisible(true);
+        opener.accept(next);
     }
 }

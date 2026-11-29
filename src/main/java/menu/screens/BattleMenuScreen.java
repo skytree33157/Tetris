@@ -4,6 +4,7 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.function.Consumer;
 
 import javax.swing.JFrame;
 
@@ -34,10 +35,16 @@ public class BattleMenuScreen extends JFrame {
 
     private final StartMenuView view;
     private final AppStateManager stateManager = new AppStateManager(AppState.BATTLE_MENU);
+    private final Consumer<JFrame> opener;
     private int selectedIndex;
 
     public BattleMenuScreen() {
+        this(frame -> frame.setVisible(true));
+    }
+
+    BattleMenuScreen(Consumer<JFrame> opener) {
         super("TFSE - 대전");
+        this.opener = opener;
         ui.AppIcon.apply(this);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         view = new StartMenuView("BATTLE", "친구와 한 판 겨뤄 보세요", false, MENU_ITEMS, 3, index -> {
@@ -117,7 +124,7 @@ public class BattleMenuScreen extends JFrame {
 
     private void open(JFrame next) {
         dispose();
-        next.setVisible(true);
+        opener.accept(next);
     }
 
     private void backToStart() {
