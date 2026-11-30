@@ -7,6 +7,7 @@ import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.FloatControl;
+import javax.sound.sampled.LineUnavailableException;
 
 import menu.settings.AppSettings;
 
@@ -16,7 +17,7 @@ public final class SoundManager {
     private static final int POOL_SIZE = 3; // 연타해도 소리가 끊기지 않게
     private static final AudioFormat FORMAT =
             new AudioFormat(SoundSynth.SAMPLE_RATE, 16, 1, true, false);
-    private static final SoundManager INSTANCE = new SoundManager();
+    private static final SoundManager INSTANCE = new SoundManager(AudioSystem::getClip);
 
 
     private final Map<SoundEvent, Clip[]> effects = new EnumMap<>(SoundEvent.class);
@@ -25,18 +26,25 @@ public final class SoundManager {
     private boolean available;
     private boolean bgmPlaying;
 
-    private SoundManager() {
+    @FunctionalInterface
+    interface ClipFactory {
+        Clip create() throws LineUnavailableException;
+    }
+
+    SoundManager(ClipFactory clipFactory) {
         try {
             for (SoundEvent event : SoundEvent.values()) {
                 byte[] pcm = SoundSynth.effect(event);
                 Clip[] pool = new Clip[POOL_SIZE];
-                for (int i = 0; i < POOL_SIZE; i++) {
-                    pool[i] = open(pcm);
-                }
                 effects.put(event, pool);
+                for (int i = 0; i < POOL_SIZE; i++) {
+                    pool[i] = clipFactory.create();
+                    open(pool[i], pcm);
+                }
                 nextIndex.put(event, 0);
             }
-            bgm = open(SoundSynth.bgmLoop());
+            bgm = clipFactory.create();
+            open(bgm, SoundSynth.bgmLoop());
             available = true;
         } catch (Exception | LinkageError e) {
             // 헤드리스/사운드카드 없음 → 무음
@@ -53,10 +61,8 @@ public final class SoundManager {
         return available;
     }
 
-    private static Clip open(byte[] pcm) throws Exception {
-        Clip clip = AudioSystem.getClip();
+    private static void open(Clip clip, byte[] pcm) throws LineUnavailableException {
         clip.open(FORMAT, pcm, 0, pcm.length);
-        return clip;
     }
 
     public synchronized void play(SoundEvent event) {
