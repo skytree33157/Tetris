@@ -31,8 +31,11 @@ jobs:
     - name: Gradle 실행 권한 부여
       run: chmod +x gradlew
 
+    - name: Install Xvfb
+      run: sudo apt-get update && sudo apt-get install -y xvfb
+
     - name: 단위 테스트 실행 (기능 검증)
-      run: ./gradlew test --no-daemon
+      run: xvfb-run -a ./gradlew test --no-daemon
 
     - name: 라인 커버리지 50% 이상 달성 검증
-      run: ./gradlew jacocoTestCoverageVerification --no-daemon
+      run: xvfb-run -a ./gradlew jacocoTestCoverageVerification --no-daemon

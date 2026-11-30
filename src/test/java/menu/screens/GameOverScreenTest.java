@@ -2,9 +2,13 @@ package menu.screens;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.nio.file.Path;
+
+import javax.swing.JPanel;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -131,6 +135,39 @@ class GameOverScreenTest {
 
         assertEquals("ITEM", GameOverScreen.nextMode("NORMAL"));
         assertEquals("NORMAL", GameOverScreen.nextMode("ITEM"));
+    }
+
+    // 화면 키 입력: ENTER는 화면 전환과 System.exit으로 이어지므로 제외
+    @Test
+    void arrowKeysMoveMenuSelectionAndCycleViewFilters() {
+        GameOverScreen screen = new GameOverScreen(0, "NORMAL", "NORMAL", 1, 0, 0L);
+        try {
+            KeyListener listener = screen.getKeyListeners()[0];
+            int lastIndex = 2;
+
+            listener.keyPressed(keyEvent(KeyEvent.VK_UP));
+            assertEquals(lastIndex, screen.getSelectedIndex());
+            listener.keyPressed(keyEvent(KeyEvent.VK_DOWN));
+            assertEquals(0, screen.getSelectedIndex());
+
+            listener.keyPressed(keyEvent(KeyEvent.VK_RIGHT));
+            assertEquals("HARD", screen.getViewDifficulty());
+            listener.keyPressed(keyEvent(KeyEvent.VK_LEFT));
+            assertEquals("NORMAL", screen.getViewDifficulty());
+            listener.keyPressed(keyEvent(KeyEvent.VK_LEFT));
+            assertEquals("EASY", screen.getViewDifficulty());
+
+            listener.keyPressed(keyEvent(KeyEvent.VK_TAB));
+            assertEquals("ITEM", screen.getViewMode());
+            listener.keyPressed(keyEvent(KeyEvent.VK_TAB));
+            assertEquals("NORMAL", screen.getViewMode());
+        } finally {
+            screen.dispose();
+        }
+    }
+
+    private static KeyEvent keyEvent(int keyCode) {
+        return new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, 0, 0, keyCode, KeyEvent.CHAR_UNDEFINED);
     }
 
     @Test

@@ -228,6 +228,18 @@ public class GameOverScreen extends JFrame {
         view.ScoreBoard().update(viewDifficulty, viewMode, categoryRecords, newRecord);
     }
 
+    int getSelectedIndex() {
+        return selectedIndex;
+    }
+
+    String getViewDifficulty() {
+        return viewDifficulty;
+    }
+
+    String getViewMode() {
+        return viewMode;
+    }
+
     private void moveUp() {
 
         selectedIndex =

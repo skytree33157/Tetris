@@ -64,6 +64,14 @@ public class StartMenuScreen extends JFrame {
         drawMenu();
     }
 
+    int getSelectedIndex() {
+        return selectedIndex;
+    }
+
+    int getMenuItemCount() {
+        return MENU_ITEMS.length;
+    }
+
     // 현재 selectedIndex 기준으로 메뉴 전체를 다시 그림
     private void drawMenu() {
         view.setSelectedIndex(selectedIndex);
