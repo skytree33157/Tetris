@@ -5,16 +5,16 @@
 [생성 확률](#블록-생성-확률-검증) · [커버리지](#커버리지-기록) · [속도](#하강-속도와-레벨) · [아이템·NEXT](#아이템과-next) · [점수](#점수-계산) · [색상·표시](#색상-모드와-아이템-표시) · [설정·기록](#설정과-스코어보드) · [3차 기능](#3차-기능-검증) · [전체 테스트 메서드](#전체-테스트-메서드) · [CHALLENGE](#challenge-실행-결과)
 
 
-2026-12-01 로컬 실행 기준입니다. 필수 기능은 [main 198f4e4](https://github.com/skytree33157/Tetris/commit/198f4e43b6718d554f9f5b0bb6a7d6d93fd6584a)의 코드·테스트를 Windows에서 JDK 21.0.6, Gradle 9.2.0, JaCoCo 0.8.11로 실행했습니다.
+2026-12-01 로컬 실행 기준입니다. 필수 기능은 [PR #106의 테스트 보완 커밋 26f73ac](https://github.com/skytree33157/Tetris/commit/26f73acc5a5443c716a39b0e7bcd4022c8a7a3ef) 기준으로 Windows에서 JDK 21.0.6, Gradle 9.2.0, JaCoCo 0.8.11로 실행했습니다.
 
 | 항목 | 실제 결과 | 판정 |
 |---|---|---|
 | 테스트 클래스 | 63개 | 전체 실행 |
-| 테스트 케이스 | 419개 성공 / 실패 0 / 오류 0 / 건너뜀 0 | 통과 |
+| 테스트 케이스 | 421개 성공 / 실패 0 / 오류 0 / 건너뜀 0 | 통과 |
 | 블록 생성 분포 | 7개 분포 검사, 각 100,000회. 최대 상대오차 1.864% | 상대오차 5% 기준 통과 |
-| 라인 커버리지 | 3,905 / 5,534줄, **70.56%** | 기말 70% 기준 통과 |
+| 라인 커버리지 | 3,920 / 5,535줄, **70.82%** | 기말 70% 기준 통과 |
 
-JUnit 테스트 메서드는 349개이며, 파라미터별 실행과 반복 실행을 포함한 테스트 케이스는 419개입니다.
+JUnit 테스트 메서드는 351개이며, 파라미터별 실행과 반복 실행을 포함한 테스트 케이스는 421개입니다.
 
 ## 블록 생성 확률 검증
 
@@ -25,24 +25,24 @@ JUnit 테스트 메서드는 349개이며, 파라미터별 실행과 반복 실�
 
 | 난이도 | I 기대 확률 | 고정 seed 검사 최대 상대오차 | 공개 API 검사 최대 상대오차 | 판정 |
 |---|---:|---:|---:|---|
-| EASY | 12/72 ≈ 16.67% | 1.864% | 0.950% | 통과 |
-| NORMAL | 1/7 ≈ 14.29% | 1.160% | 1.461% | 통과 |
-| HARD | 8/68 ≈ 11.76% | 1.135% | 0.768% | 통과 |
+| EASY | 12/72 ≈ 16.67% | 1.864% | 1.204% | 통과 |
+| NORMAL | 1/7 ≈ 14.29% | 1.160% | 1.720% | 통과 |
+| HARD | 8/68 ≈ 11.76% | 1.135% | 1.075% | 통과 |
 
-인자 없는 기본 생성 API는 NORMAL 분포를 검사하며, 최대 상대오차 **0.915%**로 통과했습니다. 다른 6종의 기대 확률은 EASY 각 10/72, NORMAL 각 1/7, HARD 각 10/68입니다.
+인자 없는 기본 생성 API는 NORMAL 분포를 검사하며, 최대 상대오차 **1.437%**로 통과했습니다. 다른 6종의 기대 확률은 EASY 각 10/72, NORMAL 각 1/7, HARD 각 10/68입니다.
 
 <details>
 <summary>실제 생성 개수 — 각 행 100,000회, I/O/T/S/Z/J/L 순서</summary>
 
 | 검사 | I | O | T | S | Z | J | L |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| default NORMAL | 14,155 | 14,227 | 14,310 | 14,343 | 14,364 | 14,285 | 14,316 |
+| default NORMAL | 14,181 | 14,491 | 14,152 | 14,320 | 14,304 | 14,257 | 14,295 |
 | seeded EASY | 16,810 | 13,815 | 13,848 | 14,007 | 14,076 | 13,814 | 13,630 |
 | seeded NORMAL | 14,384 | 14,240 | 14,276 | 14,398 | 14,352 | 14,230 | 14,120 |
 | seeded HARD | 11,872 | 14,656 | 14,691 | 14,791 | 14,818 | 14,633 | 14,539 |
-| public EASY | 16,634 | 13,989 | 13,757 | 13,880 | 14,008 | 13,887 | 13,845 |
-| public NORMAL | 14,277 | 14,284 | 14,265 | 14,354 | 14,398 | 14,345 | 14,077 |
-| public HARD | 11,833 | 14,737 | 14,630 | 14,593 | 14,807 | 14,688 | 14,712 |
+| public EASY | 16,466 | 13,991 | 14,039 | 13,924 | 13,722 | 13,914 | 13,944 |
+| public NORMAL | 14,040 | 14,297 | 14,284 | 14,378 | 14,509 | 14,188 | 14,304 |
+| public HARD | 11,736 | 14,725 | 14,813 | 14,558 | 14,683 | 14,621 | 14,864 |
 
 원본: `TEST-blocks.core.BlockFactoryTest.xml`의 `system-out`.
 
@@ -65,10 +65,10 @@ JUnit 테스트 메서드는 349개이며, 파라미터별 실행과 반복 실�
 
 | 구분 | 줄 수 |
 |---|---:|
-| 테스트에서 실행된 줄 | 3,905 |
-| 실행되지 않은 줄 | 1,629 |
-| 보고서 전체 | 5,534 |
-| 라인 커버리지 | **70.56%** |
+| 테스트에서 실행된 줄 | 3,920 |
+| 실행되지 않은 줄 | 1,615 |
+| 보고서 전체 | 5,535 |
+| 라인 커버리지 | **70.82%** |
 
 [build.gradle](../build.gradle)의 보고서와 최소 기준 검증은 같은 범위를 사용합니다. `Main.class`, `ui`, `menu/views`를 제외하며 `menu/screens`는 포함합니다. 라인 커버리지는 JaCoCo XML의 `LINE` 카운터를 사용했고, 같은 실행에서 `jacocoTestCoverageVerification`의 70% 조건도 통과했습니다.
 
@@ -285,11 +285,11 @@ ActionControllerTest에는 10줄 경계 뒤 새 NEXT 공급·일반 모드 제�
 | P2P 접속·동기화 | [P2PGameRunnerTest](../src/test/java/menu/P2PGameRunnerTest.java), [P2PGameSessionTest](../src/test/java/network/P2PGameSessionTest.java), [P2PBattleMessagesTest](../src/test/java/network/P2PBattleMessagesTest.java)에서 로컬 소켓으로 접속, 준비, 모드·상태·공격·결과 전달을 확인했습니다. |
 | P2P 지연·단절·기록 | [ConnectionMonitorTest](../src/test/java/network/ConnectionMonitorTest.java), [RecentPeerStoreTest](../src/test/java/network/RecentPeerStoreTest.java)에서 지연·단절 판정과 최근 주소 저장을 확인했습니다. 두 PC 환경의 200ms 조건은 [네트워크 지연 측정 안내](network-latency.md)를 참고하세요. |
 | 홀드·고스트 | [ActionControllerHoldTest](../src/test/java/game/ActionControllerHoldTest.java), [GhostProjectionTest](../src/test/java/game/GhostProjectionTest.java), [GhostProjectionItemTest](../src/test/java/game/GhostProjectionItemTest.java), [GamePanelGhostTest](../src/test/java/game/GamePanelGhostTest.java)에서 고정 전 홀드 제한, 아이템 보관, 착지 예측과 색상·크기별 표시를 확인했습니다. |
-| 사운드·저장 경로 | [SoundManagerTest](../src/test/java/sound/SoundManagerTest.java), [SoundSynthTest](../src/test/java/sound/SoundSynthTest.java), [DataPathsTest](../src/test/java/storage/DataPathsTest.java)에서 사운드 설정, 파형 생성, 개발·패키지 실행 저장 경로를 확인했습니다. |
+| 사운드·저장 경로 | [SoundManagerTest](../src/test/java/sound/SoundManagerTest.java), [SoundSynthTest](../src/test/java/sound/SoundSynthTest.java), [DataPathsTest](../src/test/java/storage/DataPathsTest.java)에서 장치 없는 사운드 테스트로 재생·일시정지·볼륨과 초기화 실패를 검증하고, 파형 생성과 개발·패키지 저장 경로를 확인했습니다. |
 
 ## 전체 테스트 메서드
 
-기능별 표와 아래 목록을 합쳐 main의 테스트 메서드 349개에 연결합니다. 클래스 옆 숫자는 해당 클래스의 실제 실행 케이스 수입니다.
+기능별 표와 아래 목록을 합쳐 main의 테스트 메서드 351개에 연결합니다. 클래스 옆 숫자는 해당 클래스의 실제 실행 케이스 수입니다.
 
 <details>
 <summary>블록·보드·게임 조작</summary>
@@ -634,15 +634,17 @@ ActionControllerTest에는 10줄 경계 뒤 새 NEXT 공급·일반 모드 제�
 - [soundSettingsSaveAndLoad()](../src/test/java/menu/settings/AppSettingsTest.java#L164)
 - [missingSoundKeysKeepDefaults()](../src/test/java/menu/settings/AppSettingsTest.java#L181)
 
-**[SoundManagerTest](../src/test/java/sound/SoundManagerTest.java)** — 7개 통과
+**[SoundManagerTest](../src/test/java/sound/SoundManagerTest.java)** — 9개 통과
 
-- [neverThrowsWithOrWithoutAudioDevice()](../src/test/java/sound/SoundManagerTest.java#L37)
-- [startAndStopBgm()](../src/test/java/sound/SoundManagerTest.java#L51)
-- [ensureBgmStartsOnlyWhenStopped()](../src/test/java/sound/SoundManagerTest.java#L60)
-- [disabledSoundDoesNotStartBgm()](../src/test/java/sound/SoundManagerTest.java#L69)
-- [resumeWithoutStartDoesNothing()](../src/test/java/sound/SoundManagerTest.java#L77)
-- [volumeToDecibel()](../src/test/java/sound/SoundManagerTest.java#L83)
-- [applySettingsFollowsSoundToggle()](../src/test/java/sound/SoundManagerTest.java#L91)
+- [unavailableDeviceKeepsPlaybackSilent()](../src/test/java/sound/SoundManagerTest.java#L54)
+- [startAndStopBgm()](../src/test/java/sound/SoundManagerTest.java#L80)
+- [ensureBgmStartsOnlyWhenStopped()](../src/test/java/sound/SoundManagerTest.java#L93)
+- [pausedBgmResumesAtTheSamePosition()](../src/test/java/sound/SoundManagerTest.java#L105)
+- [effectsRotateThroughThePoolAndUseTheConfiguredVolume()](../src/test/java/sound/SoundManagerTest.java#L122)
+- [disabledSoundDoesNotStartBgm()](../src/test/java/sound/SoundManagerTest.java#L148)
+- [resumeWithoutStartDoesNothing()](../src/test/java/sound/SoundManagerTest.java#L157)
+- [volumeToDecibel()](../src/test/java/sound/SoundManagerTest.java#L164)
+- [applySettingsFollowsSoundToggle()](../src/test/java/sound/SoundManagerTest.java#L172)
 
 **[SoundSynthTest](../src/test/java/sound/SoundSynthTest.java)** — 20개 통과
 
