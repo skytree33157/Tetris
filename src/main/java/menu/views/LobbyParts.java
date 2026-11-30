@@ -58,11 +58,11 @@ final class LobbyParts {
         return col;
     }
 
-    static JPanel buttonRow(ThemedButton primary, ThemedButton secondary) {
-        JPanel row = new JPanel(new java.awt.GridLayout(1, 2, 12, 0));
+    static JPanel buttonRow(ThemedButton... buttons) {
+        JPanel row = new JPanel(new java.awt.GridLayout(1, buttons.length, 12, 0));
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
-        for (ThemedButton b : new ThemedButton[] {primary, secondary}) {
+        for (ThemedButton b : buttons) {
             b.setFocusable(false);
             b.setPreferredSize(new Dimension(0, 52));
             row.add(b);

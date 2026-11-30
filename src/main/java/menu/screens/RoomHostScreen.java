@@ -61,6 +61,7 @@ public class RoomHostScreen extends JFrame {
                 RoomProtocol.DEFAULT_PORT,
                 this::pickMode,
                 this::togglePrimary,
+                this::addBot,
                 this::back
         );
 
@@ -199,10 +200,20 @@ public class RoomHostScreen extends JFrame {
                             return;
                         }
 
-                        // 게임 Controller와 서버는 계속 사용한다.
-                        left = true;
+                        // 게임 Controller와 서버는 계속 사용한다. 창은 숨겨 두고 대전 후 같은 방으로 돌아온다.
                         chatPanel.setChatEnabled(false);
-                        dispose();
+                        setVisible(false);
+                    }
+
+                    @Override
+                    public void onReturnToLobby() {
+                        if (!isCurrentRoom(generation)) {
+                            return;
+                        }
+
+                        chatPanel.setChatEnabled(true);
+                        setVisible(true);
+                        requestFocusInWindow();
                     }
 
                     @Override
@@ -351,6 +362,17 @@ public class RoomHostScreen extends JFrame {
         if (hostHandle.cancelReady()) {
             startRequested = false;
             refreshLobbyControls();
+        }
+    }
+
+    // 게임 시작 전에만 봇을 추가한다. 실제 목록 갱신은 서버 roster 브로드캐스트로 반영된다.
+    private void addBot() {
+        if (hostHandle == null || startRequested) {
+            return;
+        }
+
+        if (!hostHandle.addBot()) {
+            view.setStatus("봇을 추가할 수 없어요. 방이 가득 찼거나 게임이 진행 중이에요.", true);
         }
     }
 

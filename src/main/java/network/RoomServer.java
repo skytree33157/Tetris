@@ -10,6 +10,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
+import difficulty.Difficulty;
+import game.BotPlayer;
 import game.GameMode;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -20,7 +22,11 @@ import java.util.concurrent.TimeUnit;
 public final class RoomServer implements AutoCloseable {
     private static final int MAX_NAME_LENGTH = 12;
     private static final String DEFAULT_NAME = "플레이어";
-    private static final int END_CLOSE_DELAY_SECONDS = 3;
+    private static final String BOT_NAME_PREFIX = "봇 ";
+    private static final Difficulty BOT_DIFFICULTY = Difficulty.NORMAL;
+    private static final long BOT_POLL_INTERVAL_MS = 100;
+    // 봇 상태는 이 횟수마다 한 번씩 전송한다(약 500ms).
+    private static final int BOT_STATUS_EVERY_POLLS = 5;
 
     // 서버 -> 클라이언트 메시지 본문 작성기
     private interface Body {
@@ -36,12 +42,22 @@ public final class RoomServer implements AutoCloseable {
         boolean ready;
         boolean host;
         boolean connected = true;
+        // 봇은 소켓이 없고, 서버가 BotPlayer로 직접 진행한다. 라운드 중에만 runtime이 채워진다.
+        boolean bot;
+        BotPlayer runtime;
 
         Member(Socket socket, DataOutputStream output, String name, int slot) {
             this.socket = socket;
             this.output = output;
             this.name = name;
             this.slot = slot;
+        }
+
+        static Member bot(String name, int slot) {
+            Member member = new Member(null, null, name, slot);
+            member.bot = true;
+            member.ready = true;
+            return member;
         }
     }
 
@@ -59,6 +75,9 @@ public final class RoomServer implements AutoCloseable {
     private ScheduledFuture<?> timeLimitFuture;
     // 슬롯별 공격 대상(-1이면 없음). 대상이 탈락하기 전까지 바뀌지 않는다.
     private int[] attackTargets = new int[0];
+    private ScheduledFuture<?> botPollFuture;
+    private int botSequence;
+    private int botPollCount;
 
     private RoomServer(ServerSocket serverSocket, Random random) {
         this.serverSocket = serverSocket;
@@ -110,9 +129,22 @@ public final class RoomServer implements AutoCloseable {
         attackTargets = new int[members.size()];
         Arrays.fill(attackTargets, -1);
         assignAttackTargets();
+        startBots(mode);
         if (timeLimitSeconds > 0) {
             timeLimitFuture = scheduler.schedule(this::onTimeLimit, timeLimitSeconds, TimeUnit.SECONDS);
         }
+        return true;
+    }
+
+    // 방장이 봇을 추가한다. 게임 시작 전에만 가능하며, 호스트가 이미 시작을 누른 상태였다면 바로 시작될 수 있다.
+    public synchronized boolean addBot() {
+        if (closed || playing || ended || members.size() >= RoomProtocol.MAX_PARTICIPANTS) {
+            return false;
+        }
+        botSequence++;
+        members.add(Member.bot(BOT_NAME_PREFIX + botSequence, members.size()));
+        broadcastRoster();
+        tryStart();
         return true;
     }
 
@@ -132,6 +164,7 @@ public final class RoomServer implements AutoCloseable {
         }
         closed = true;
         cancelTimeLimit();
+        stopBots();
         scheduler.shutdownNow();
         for (Member member : members) {
             member.connected = false;
@@ -273,13 +306,23 @@ public final class RoomServer implements AutoCloseable {
         if (target < 0 || !rules.isAlive(target)) {
             return;
         }
-        sendTo(members.get(target), output -> {
-            output.writeByte(RoomProtocol.S_ATTACK);
-            RoomProtocol.writeRows(output, rows);
-        });
+        deliverAttack(members.get(target), rows);
         // 공격 후에는 다른 무작위 상대로 대상을 바꾸고 발신자에게 알린다.
         attackTargets[sender.slot] = rules.pickNextTarget(sender.slot, target, random);
         sendTargetTo(sender.slot);
+    }
+
+    private void deliverAttack(Member target, List<int[]> rows) {
+        if (target.bot) {
+            if (target.runtime != null) {
+                target.runtime.receiveAttack(rows);
+            }
+            return;
+        }
+        sendTo(target, output -> {
+            output.writeByte(RoomProtocol.S_ATTACK);
+            RoomProtocol.writeRows(output, rows);
+        });
     }
 
     // 참가자가 Tab으로 요청하면 직전 대상을 제외한 다른 무작위 상대로 바꾼다.
@@ -393,7 +436,7 @@ public final class RoomServer implements AutoCloseable {
         return null;
     }
 
-    // 탈락 처리. 마지막 생존자가 남으면 게임을 끝낸다.
+    // 탈락 처리. 마지막 생존자만 남거나, 사람 참가자가 모두 탈락하고 봇만 남으면 게임을 끝낸다.
     private void eliminate(int slot) {
         if (!rules.eliminate(slot)) {
             return;
@@ -405,16 +448,41 @@ public final class RoomServer implements AutoCloseable {
         assignAttackTargets();
         if (rules.aliveCount() <= 1) {
             endGame(rules.rankingByElimination());
+        } else if (onlyBotsRemain()) {
+            refreshSurvivingBotScores();
+            endGame(rules.rankingByScore(scoresBySlot()));
         }
+    }
+
+    private boolean onlyBotsRemain() {
+        for (Member member : members) {
+            if (!member.bot && rules.isAlive(member.slot)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void refreshSurvivingBotScores() {
+        for (Member member : members) {
+            if (member.bot && member.runtime != null && rules.isAlive(member.slot)) {
+                member.score = GameStatus.capture(
+                        member.runtime.action(), member.runtime.state(), member.runtime.score()).getScore();
+            }
+        }
+    }
+
+    private int[] scoresBySlot() {
+        int[] scores = new int[members.size()];
+        for (int i = 0; i < scores.length; i++) {
+            scores[i] = members.get(i).score;
+        }
+        return scores;
     }
 
     private synchronized void onTimeLimit() {
         if (playing && !ended) {
-            int[] scores = new int[members.size()];
-            for (int i = 0; i < scores.length; i++) {
-                scores[i] = members.get(i).score;
-            }
-            endGame(rules.rankingByScore(scores));
+            endGame(rules.rankingByScore(scoresBySlot()));
         }
     }
 
@@ -422,6 +490,7 @@ public final class RoomServer implements AutoCloseable {
         ended = true;
         playing = false;
         cancelTimeLimit();
+        stopBots();
         broadcast(output -> {
             output.writeByte(RoomProtocol.S_ROOM_END);
             output.writeInt(ranking.size());
@@ -429,8 +498,102 @@ public final class RoomServer implements AutoCloseable {
                 output.writeInt(slot);
             }
         });
-        // 결과 메시지가 전달될 시간을 준 뒤 방을 닫는다.
-        scheduler.schedule(this::close, END_CLOSE_DELAY_SECONDS, TimeUnit.SECONDS);
+        resetRound();
+    }
+
+    // 라운드가 끝나면 방은 유지한 채 대기실 상태로 되돌린다. 연결이 끊긴 참가자는 제거한다.
+    private void resetRound() {
+        ended = false;
+        rules = null;
+        hostMode = null;
+        hostTimeLimitSeconds = 0;
+        attackTargets = new int[0];
+        members.removeIf(member -> !member.connected);
+        for (int i = 0; i < members.size(); i++) {
+            Member member = members.get(i);
+            member.slot = i;
+            member.score = 0;
+            // 봇은 항상 준비된 상태로 남는다.
+            member.ready = member.bot;
+        }
+        broadcastRoster();
+    }
+
+    private void startBots(GameMode mode) {
+        for (Member member : members) {
+            if (member.bot) {
+                member.runtime = new BotPlayer(BOT_DIFFICULTY, mode);
+                member.runtime.start();
+            }
+        }
+        botPollCount = 0;
+        botPollFuture = scheduler.scheduleAtFixedRate(this::pollBots,
+                BOT_POLL_INTERVAL_MS, BOT_POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private void stopBots() {
+        if (botPollFuture != null) {
+            botPollFuture.cancel(false);
+            botPollFuture = null;
+        }
+        for (Member member : members) {
+            if (member.runtime != null) {
+                member.runtime.close();
+                member.runtime = null;
+            }
+        }
+    }
+
+    // 봇의 공격 전달, 탈락 처리, 상태 전송을 주기적으로 처리한다.
+    private synchronized void pollBots() {
+        if (closed || !playing || ended) {
+            return;
+        }
+        botPollCount++;
+        boolean sendStatus = botPollCount % BOT_STATUS_EVERY_POLLS == 0;
+        for (Member bot : snapshot()) {
+            if (!bot.bot || bot.runtime == null) {
+                continue;
+            }
+            for (List<int[]> rows : bot.runtime.drainAttacks()) {
+                int target = attackTargets[bot.slot];
+                if (!playing || ended || !rules.isAlive(bot.slot) || target < 0 || !rules.isAlive(target)) {
+                    break;
+                }
+                deliverAttack(members.get(target), rows);
+                attackTargets[bot.slot] = rules.pickNextTarget(bot.slot, target, random);
+                sendTargetTo(bot.slot);
+            }
+            if (!playing || ended) {
+                return;
+            }
+            if (bot.runtime.drainGameOver()) {
+                bot.runtime.close();
+                bot.runtime = null;
+                eliminate(bot.slot);
+                if (!playing || ended) {
+                    return;
+                }
+                continue;
+            }
+            if (sendStatus) {
+                broadcastBotStatus(bot);
+            }
+        }
+    }
+
+    private void broadcastBotStatus(Member bot) {
+        GameStatus status = GameStatus.capture(bot.runtime.action(), bot.runtime.state(), bot.runtime.score());
+        bot.score = status.getScore();
+        for (Member other : snapshot()) {
+            if (!other.bot) {
+                sendTo(other, output -> {
+                    output.writeByte(RoomProtocol.S_STATUS);
+                    output.writeInt(bot.slot);
+                    status.writeTo(output);
+                });
+            }
+        }
     }
 
     private synchronized void dropMember(Member member) {
@@ -483,7 +646,7 @@ public final class RoomServer implements AutoCloseable {
 
     // 쓰기 실패는 해당 참가자의 연결 끊김으로 처리한다.
     private void sendTo(Member member, Body body) {
-        if (!member.connected) {
+        if (!member.connected || member.output == null) {
             return;
         }
         try {
@@ -527,6 +690,9 @@ public final class RoomServer implements AutoCloseable {
     }
 
     private static void closeQuietly(Socket socket) {
+        if (socket == null) {
+            return;
+        }
         try {
             socket.close();
         } catch (IOException ignored) {

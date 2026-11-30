@@ -273,8 +273,7 @@ public final class RoomClient implements AutoCloseable {
                 for (int i = 0; i < count; i++) {
                     ranking.add(input.readInt());
                 }
-                // 정상 종료이므로 이후 소켓 종료는 연결 끊김으로 보고하지 않는다.
-                closed.set(true);
+                // 방은 유지되므로 연결을 끊지 않고 대기실로 돌아간다.
                 listener.onRoomEnd(ranking);
             }
             case RoomProtocol.S_ERROR -> {

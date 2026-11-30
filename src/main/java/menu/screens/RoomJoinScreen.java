@@ -176,10 +176,20 @@ public class RoomJoinScreen extends JFrame {
                             return;
                         }
 
-                        // 게임에서도 같은 Controller와 연결을 사용한다.
-                        left = true;
+                        // 게임에서도 같은 Controller와 연결을 사용한다. 창은 숨겨 두고 대전 후 같은 방으로 돌아온다.
                         chatPanel.setChatEnabled(false);
-                        dispose();
+                        setVisible(false);
+                    }
+
+                    @Override
+                    public void onReturnToLobby() {
+                        if (!isCurrentConnection(generation)) {
+                            return;
+                        }
+
+                        chatPanel.setChatEnabled(true);
+                        setVisible(true);
+                        requestFocusInWindow();
                     }
 
                     @Override

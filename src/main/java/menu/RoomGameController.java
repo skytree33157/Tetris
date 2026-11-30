@@ -31,6 +31,9 @@ public final class RoomGameController implements RoomClient.Listener {
 
         void onGameStarting();
 
+        // 대전이 끝나거나 항복한 뒤 같은 방의 대기실을 다시 보여준다. EDT에서 호출된다.
+        default void onReturnToLobby() {}
+
         void onFailure(String message);
 
         void onLobbyDisconnected(String message);
@@ -208,6 +211,7 @@ public final class RoomGameController implements RoomClient.Listener {
         Arrays.fill(alive, true);
         statuses = new GameStatus[names.size()];
         targetSlot = -1;
+        outReported = false;
         roundMode = mode;
         roundTimeLimitSeconds = timeLimitSeconds;
         roundStartedAt = System.currentTimeMillis();
@@ -284,18 +288,30 @@ public final class RoomGameController implements RoomClient.Listener {
             if (finished) {
                 return;
             }
-            finished = true;
-            roundActive = false;
-            BattleResult result = buildRoomResult(rankingSlots);
+            // 이미 항복해 대기실로 돌아온 경우에는 결과 화면을 띄우지 않는다
+            boolean inGame = screen != null;
+            BattleResult result = inGame ? buildRoomResult(rankingSlots) : null;
             closeGameScreen();
-            closeClient();
+            resetRoundState();
             if (result != null) {
-                new BattleResultScreen(result).setVisible(true);
-            } else {
-                new BattleMenuScreen().setVisible(true);
+                BattleResultScreen.forRoom(result, this::returnToLobby).setVisible(true);
+            } else if (inGame) {
+                returnToLobby();
             }
         });
     }
+
+    // 로컬 플레이어가 항복한다. 서버에는 탈락으로 알리고 방 연결은 유지해 나머지 참가자의 대전은 계속된다.
+    public void surrender() {
+        if (finished || screen == null) {
+            return;
+        }
+        notifyLocalGameOver();
+        closeGameScreen();
+        resetRoundState();
+        returnToLobby();
+    }
+
 
     @Override
     public void onError(String message) {
@@ -418,6 +434,20 @@ public final class RoomGameController implements RoomClient.Listener {
     private void returnToMenu() {
         closeClient();
         new BattleMenuScreen().setVisible(true);
+    }
+
+    // 라운드 상태만 비운다. 방 연결과 대기실 상태는 서버 방송으로 갱신된다.
+    private void resetRoundState() {
+        roundActive = false;
+        outReported = false;
+        battle = null;
+        alive = new boolean[0];
+        statuses = new GameStatus[0];
+        targetSlot = -1;
+    }
+
+    private void returnToLobby() {
+        lobby.onReturnToLobby();
     }
 
     private void closeClient() {

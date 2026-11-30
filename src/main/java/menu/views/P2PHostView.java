@@ -36,10 +36,11 @@ public class P2PHostView extends JPanel {
     private final JLabel status = label(" ", Theme.body(14, Font.PLAIN), Theme.TEXT_SOFT);
     private final JLabel modeDescription = label(" ", Theme.body(13, Font.PLAIN), Theme.TEXT_MUTED);
     private final ThemedButton primaryButton = new ThemedButton("방 열기", Kind.PRIMARY);
+    private final ThemedButton addBotButton = new ThemedButton("봇 추가", Kind.SECONDARY);
     private final ThemedButton backButton = new ThemedButton("뒤로", Kind.SECONDARY);
 
     public P2PHostView(String[] modeLabels, int port, IntConsumer onModePick,
-                       Runnable onPrimary, Runnable onBack) {
+                       Runnable onPrimary, Runnable onAddBot, Runnable onBack) {
         setBackground(Theme.BG);
         setPreferredSize(new Dimension(960, 720));
         setLayout(new GridBagLayout());
@@ -107,8 +108,9 @@ public class P2PHostView extends JPanel {
         col.add(Box.createVerticalStrut(12));
 
         primaryButton.addActionListener(e -> onPrimary.run());
+        addBotButton.addActionListener(e -> onAddBot.run());
         backButton.addActionListener(e -> onBack.run());
-        col.add(LobbyParts.buttonRow(primaryButton, backButton));
+        col.add(LobbyParts.buttonRow(primaryButton, addBotButton, backButton));
         col.add(Box.createVerticalStrut(16));
         col.add(label("← → 방식 선택   Ctrl+Enter 방 열기/시작/취소   Esc 뒤로", Theme.body(13, Font.PLAIN), Theme.TEXT_MUTED));
         for (Component c : col.getComponents()) {

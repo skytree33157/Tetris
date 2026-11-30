@@ -276,6 +276,38 @@ class RoomReadyCancelTest {
         assertStarted(thirdEvents, GameMode.NORMAL);
     }
 
+    @Test
+    void hostCanAddBotBeforeStartAndBotIsReadyAfterStart() throws Exception {
+        assertTrue(server.addBot());
+
+        RoomTestListener.Roster roster = await(hostEvents.rosters);
+        assertEquals(2, roster.members().size());
+        assertTrue(roster.members().get(1).ready());
+
+        assertTrue(server.markHostReady(GameMode.NORMAL, 0));
+        assertStarted(hostEvents, GameMode.NORMAL);
+
+        // 게임이 시작된 뒤에는 봇을 추가할 수 없다.
+        assertFalse(server.addBot());
+    }
+
+    @Test
+    void battleEndsWhenOnlyBotsRemainAndBotRanksFirst() throws Exception {
+        connectClient();
+        assertTrue(server.addBot());
+        assertTrue(server.markHostReady(GameMode.NORMAL, 0));
+        client.sendReady();
+        assertStarted(hostEvents, GameMode.NORMAL);
+
+        // 사람 참가자가 모두 탈락하면 살아남은 봇이 1등이 되고 게임이 끝난다.
+        client.sendOut();
+        assertEquals(clientSlot, (int) await(hostEvents.outSlots));
+        host.sendOut();
+
+        assertEquals(List.of(2, 0, 1), await(hostEvents.rankings));
+        assertEquals(List.of(2, 0, 1), await(clientEvents.rankings));
+    }
+
     private void connectClient() throws Exception {
         connectClient(new RoomTestListener());
     }

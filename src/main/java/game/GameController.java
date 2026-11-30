@@ -129,6 +129,7 @@ public class GameController extends KeyAdapter {
     private long seenPauseRevision;
     // 네트워크 대전 중에는 일시정지(P, ESC 짧게 누르기)를 막는다
     private volatile boolean pauseEnabled = true;
+    private Runnable surrenderHandler;
     // 채팅 입력 중에는 게임 조작만 비활성화한다.
     private boolean inputEnabled = true;
 
@@ -195,6 +196,11 @@ public class GameController extends KeyAdapter {
 
     public void setPauseEnabled(boolean enabled) {
         pauseEnabled = enabled;
+    }
+
+    // 일시정지가 막힌 대전에서 ESC를 짧게 누르면 실행한다.
+    public void setSurrenderHandler(Runnable handler) {
+        surrenderHandler = handler;
     }
 
     // Swing 화면 처리 스레드(EDT)에서 호출한다.
@@ -521,8 +527,12 @@ public class GameController extends KeyAdapter {
             escapePressed = false;
             escapeHoldTimer.stop();
 
-            if (pauseEnabled && !escapeHoldTriggered && !gameStateManager.isGameOver()) {
-                togglePauseMenu();
+            if (!escapeHoldTriggered && !gameStateManager.isGameOver()) {
+                if (pauseEnabled) {
+                    togglePauseMenu();
+                } else if (surrenderHandler != null) {
+                    surrenderHandler.run();
+                }
             }
 
             escapeHoldTriggered = false;

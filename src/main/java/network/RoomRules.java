@@ -117,7 +117,7 @@ public final class RoomRules {
         return ranking;
     }
 
-    // 시간 제한 종료용 순위. 생존자는 점수 높은 순(동점은 슬롯 번호순), 그다음 탈락 역순.
+    // 시간 제한 종료 또는 봇만 남은 종료용 순위. 생존자는 점수 높은 순(동점은 슬롯 번호순), 그다음 탈락 역순.
     public List<Integer> rankingByScore(int[] scores) {
         Objects.requireNonNull(scores, "scores");
         if (scores.length != size) {

@@ -34,6 +34,11 @@ public final class RoomGameRunner {
             return !cancelled && server.cancelHostReady();
         }
 
+        // 게임 시작 전 방에 봇을 한 명 추가한다.
+        public synchronized boolean addBot() {
+            return !cancelled && server.addBot();
+        }
+
         public synchronized void cancel() {
             cancelled = true;
             closeQuietly(selfClient);

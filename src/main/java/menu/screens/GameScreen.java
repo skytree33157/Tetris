@@ -57,6 +57,7 @@ import menu.settings.AppSettings;
 import menu.settings.KeyAction;
 import menu.views.GameChatPanel;
 import menu.views.PauseView;
+import menu.views.SurrenderView;
 import network.GameStatus;
 import network.RoomProtocol;
 import score.ScoreManager;
@@ -92,6 +93,7 @@ public class GameScreen extends JFrame {
     private final GameMode mode;
     private final int bestScore;
     private PauseView PauseView;
+    private SurrenderView surrenderView;
     private final RoomGameController roomController;
     private RoundedPanel playerCard;
     private JPanel playerListPanel;
@@ -198,8 +200,11 @@ public class GameScreen extends JFrame {
                 this::exitApplication
         );
 
-        // 네트워크 대전에서는 상대가 기다리지 않도록 일시정지를 비활성화
+        // 네트워크 대전에서는 상대가 기다리지 않도록 일시정지를 비활성화하고, ESC로 항복 화면을 연다
         gameController.setPauseEnabled(roomController == null);
+        if (roomController != null) {
+            gameController.setSurrenderHandler(this::showSurrenderOverlay);
+        }
         boardHolder = createBoardHolder();
 
         JPanel root = new JPanel(new BorderLayout(24, 0));
@@ -1108,6 +1113,40 @@ public class GameScreen extends JFrame {
         if (PauseView != null) {
             PauseView.setVisible(false);
             PauseView = null;
+        }
+    }
+
+    // 네트워크 대전 ESC 항복 화면: 게임 루프는 계속 돌고 조작만 막는다
+    private void showSurrenderOverlay() {
+        if (surrenderView != null) {
+            return;
+        }
+
+        surrenderView = new SurrenderView(
+                this::closeSurrenderOverlay,
+                this::surrenderGame);
+        setGlassPane(surrenderView);
+        gameController.setInputEnabled(false);
+        surrenderView.setVisible(true);
+        surrenderView.requestFocusInWindow();
+    }
+
+    private void closeSurrenderOverlay() {
+        if (surrenderView == null) {
+            return;
+        }
+
+        surrenderView.setVisible(false);
+        surrenderView = null;
+        gameController.setInputEnabled(true);
+        requestFocusInWindow();
+    }
+
+    // 항복하면 이 판은 탈락 처리되고, 방 로비로 이동한다
+    private void surrenderGame() {
+        closeSurrenderOverlay();
+        if (roomController != null) {
+            roomController.surrender();
         }
     }
 

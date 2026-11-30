@@ -21,20 +21,37 @@ public class BattleResultScreen extends JFrame {
     private static final int REPLAY_INDEX = 2;
     private static final String[] MENU_ITEMS = {"대전 메뉴", "시작 메뉴"};
     private static final String[] COMPUTER_MENU_ITEMS = {"대전 메뉴", "시작 메뉴", "재경기"};
+    private static final String[] ROOM_MENU_ITEMS = {"로비"};
 
     private final BattleResultView view;
     private final Supplier<JFrame> rematch;
+    // 온라인 방 결과에서 로비로 돌아갈 때 실행한다. null이면 대전 메뉴로 이동한다.
+    private final Runnable toLobby;
     private final String[] menuItems;
     private int selectedIndex = BATTLE_MENU_INDEX;
 
     public BattleResultScreen(BattleResult result) {
-        this(result, null);
+        this(result, null, null);
     }
 
     BattleResultScreen(BattleResult result, Supplier<JFrame> rematch) {
+        this(result, rematch, null);
+    }
+
+    // 온라인 방 대전이 끝난 뒤 방 대기실로 돌아가는 결과 화면
+    public static BattleResultScreen forRoom(BattleResult result, Runnable toLobby) {
+        return new BattleResultScreen(result, null, toLobby);
+    }
+
+    private BattleResultScreen(BattleResult result, Supplier<JFrame> rematch, Runnable toLobby) {
         super("TFSE - 대전 결과");
         this.rematch = rematch;
-        menuItems = rematch == null ? MENU_ITEMS : COMPUTER_MENU_ITEMS;
+        this.toLobby = toLobby;
+        if (toLobby != null) {
+            menuItems = ROOM_MENU_ITEMS;
+        } else {
+            menuItems = rematch == null ? MENU_ITEMS : COMPUTER_MENU_ITEMS;
+        }
         ui.AppIcon.apply(this);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 
@@ -55,7 +72,7 @@ public class BattleResultScreen extends JFrame {
                     case KeyEvent.VK_LEFT, KeyEvent.VK_UP -> move(-1);
                     case KeyEvent.VK_RIGHT, KeyEvent.VK_DOWN -> move(1);
                     case KeyEvent.VK_ENTER -> select();
-                    case KeyEvent.VK_ESCAPE -> open(new BattleMenuScreen());
+                    case KeyEvent.VK_ESCAPE -> leaveResult();
                     default -> { }
                 }
             }
@@ -69,7 +86,7 @@ public class BattleResultScreen extends JFrame {
 
             @Override
             public void windowClosing(WindowEvent e) {
-                open(new BattleMenuScreen());
+                leaveResult();
             }
         });
     }
@@ -89,10 +106,22 @@ public class BattleResultScreen extends JFrame {
     }
 
     private void select() {
-        if (selectedIndex == REPLAY_INDEX && rematch != null) {
+        if (toLobby != null) {
+            leaveResult();
+        } else if (selectedIndex == REPLAY_INDEX && rematch != null) {
             open(rematch.get());
         } else if (selectedIndex == START_MENU_INDEX) {
             open(new StartMenuScreen());
+        } else {
+            open(new BattleMenuScreen());
+        }
+    }
+
+    // 방 결과에서는 로비로, 그 외에는 대전 메뉴로 나간다.
+    private void leaveResult() {
+        if (toLobby != null) {
+            dispose();
+            toLobby.run();
         } else {
             open(new BattleMenuScreen());
         }
